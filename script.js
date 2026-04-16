@@ -148,8 +148,8 @@ function removePill(midi) {
 }
 
 function renderPills() {
-  if (heldUI.size === 0) {
-    pillsEl.innerHTML = '<span class="no-notes">awaiting input</span>';
+  if (heldUI.size === 0) { // awaiting input
+    pillsEl.innerHTML = '<span class="no-notes"></span>';
     return;
   }
   pillsEl.innerHTML = '';

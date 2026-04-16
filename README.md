@@ -5,7 +5,7 @@
 ## How to run
 
 ```
-npm install express ws easymidi
+npm install
 node server.js
 ```
 

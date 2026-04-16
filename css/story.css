@@ -45,6 +45,23 @@ body::before {
     to   { opacity: 1; transform: translateY(0); }
 }
 
+.light-shows button {
+    background: none;
+    color: inherit;
+    border: 1px var(--border) solid;
+    padding: 0;
+    cursor: pointer;
+    outline: inherit;
+    font-family: 'Courier Prime', monospace;
+    padding: 5px 10px;
+    border-radius: 5px;
+}
+
+.light-shows {
+    display: flex;
+    gap: 20px;
+}
+
 .eyebrow {
     font-family: 'Courier Prime', monospace;
     font-size: .65rem;

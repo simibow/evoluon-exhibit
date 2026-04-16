@@ -57,7 +57,10 @@ h1 {
     letter-spacing: -.01em; line-height: 1.1;
 }
 
-h1 em { font-style: italic; color: var(--accent); }
+h1 em { 
+    font-style: italic; 
+    color: var(--accent); 
+}
 
 .subtitle {
     margin-top: .9rem; font-size: 1.05rem; font-weight: 300;
@@ -97,7 +100,12 @@ h1 em { font-style: italic; color: var(--accent); }
     filter: drop-shadow(0 10px 50px rgba(0,0,0,.9));
 }
 
-.key { position: relative; cursor: default; border-radius: 0 0 4px 4px; transition: background .06s; }
+.key { 
+    position: relative; 
+    cursor: default; 
+    border-radius: 0 0 4px 4px; 
+    transition: background .06s; 
+}
 
 .key.white {
     width: 42px; height: 160px;
@@ -112,8 +120,15 @@ h1 em { font-style: italic; color: var(--accent); }
     position: absolute; z-index: 2;
 }
 
-.key.white.active { background: var(--wactive); box-shadow: 0 0 18px rgba(200,169,110,.25); }
-.key.black.active { background: var(--bactive); box-shadow: 0 0 12px rgba(200,169,110,.2); }
+.key.white.active { 
+    background: var(--wactive); 
+    box-shadow: 0 0 18px rgba(200,169,110,.25); 
+}
+
+.key.black.active { 
+    background: var(--bactive); 
+    box-shadow: 0 0 12px rgba(200,169,110,.2); 
+}
 
 /* ── Status line ── */
 .status {
@@ -121,13 +136,28 @@ h1 em { font-style: italic; color: var(--accent); }
     font-size: .65rem; letter-spacing: .2em; text-transform: uppercase;
     height: 1rem; transition: opacity .3s; opacity: 0;
 }
-.status.show  { opacity: 1; }
-.status.ok    { color: var(--accent2); }
-.status.fail  { color: var(--red); }
+.status.show  { 
+    opacity: 1; 
+}
+.status.ok    { 
+    color: var(--accent2); 
+}
+.status.fail  { 
+    color: var(--red); 
+}
 
 /* ── Screen flash ── */
-.flash { position: fixed; inset: 0; pointer-events: none; z-index: 1000; opacity: 0; transition: opacity .12s; }
-.flash.show { opacity: 1; }
+.flash { 
+    position: fixed; 
+    inset: 0; 
+    pointer-events: none; 
+    z-index: 1000; 
+    opacity: 0; 
+    transition: opacity .12s; 
+}
+.flash.show { 
+    opacity: 1; 
+}
 
 /* ── Connection dot ── */
 .conn {
@@ -136,5 +166,14 @@ h1 em { font-style: italic; color: var(--accent); }
     font-family: 'Courier Prime', monospace; font-size: .55rem;
     letter-spacing: .15em; text-transform: uppercase; color: var(--muted);
 }
-.dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); transition: background .3s; }
-.dot.live { background: var(--accent2); box-shadow: 0 0 6px var(--accent2); }
+.dot { 
+    width: 6px; 
+    height: 6px; 
+    border-radius: 50%; 
+    background: var(--muted); 
+    transition: background .3s; 
+}
+.dot.live { 
+    background: var(--accent2); 
+    box-shadow: 0 0 6px var(--accent2); 
+}
