@@ -1,12 +1,41 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Document</title>
-    <script src="script.js" defer=""></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Evoluon light music exhibit</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300&family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css">
+  <script src="script.js" defer=""></script>
+  <style>
+    
+  </style>
 </head>
 <body>
-    <h1>Evoluon light piano exhibit</h1>
+
+<div class="flash" id="flash"></div>
+
+<main class="page">
+  <header>
+    <p class="eyebrow">Evoluon · Light Piano Exhibit</p>
+    <h1>Guess the <em>secret</em><br>chord</h1>
+    <p class="subtitle">Play and hold — release to submit</p>
+  </header>
+
+  <div class="note-pills" id="notePills">
+    <span class="no-notes">awaiting input</span>
+  </div>
+
+  <div class="piano" id="piano"></div>
+
+  <div class="status" id="status"></div>
+</main>
+
+<div class="conn">
+  <div class="dot" id="dot"></div>
+  <span id="connLabel">connecting</span>
+</div>
+
 </body>
 </html>

@@ -1,0 +1,140 @@
+*, *::before, *::after { 
+    box-sizing: border-box; 
+    margin: 0; 
+    padding: 0; 
+}
+
+
+:root {
+    --bg:       #0a0a0a;
+    --surface:  #141414;
+    --border:   #222;
+    --text:     #e8e2d9;
+    --muted:    #4a4540;
+    --accent:   #c8a96e;
+    --accent2:  #7c9e8a;
+    --red:      #b03020;
+    --wkey:     #1c1c1c;
+    --bkey:     #080808;
+    --wactive:  #c8a96e;
+    --bactive:  #a07840;
+}
+
+html, body { 
+    height: 100%; 
+    background: var(--bg); 
+    color: var(--text); 
+    font-family: 'Cormorant Garamond', serif; 
+    overflow-x: hidden; 
+}
+
+/* grain */
+body::after {
+    content: '';
+    position: fixed; inset: 0; pointer-events: none; z-index: 9999;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
+    opacity: .5;
+}
+
+.page {
+    min-height: 100vh;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 2rem; gap: 2.8rem;
+}
+
+header { 
+    text-align: center; 
+}
+
+.eyebrow {
+    font-family: 'Courier Prime', monospace;
+    font-size: .6rem; letter-spacing: .3em; color: var(--muted);
+    text-transform: uppercase; margin-bottom: 1.2rem;
+}
+
+h1 {
+    font-size: clamp(2.8rem, 6vw, 5rem); font-weight: 300;
+    letter-spacing: -.01em; line-height: 1.1;
+}
+
+h1 em { font-style: italic; color: var(--accent); }
+
+.subtitle {
+    margin-top: .9rem; font-size: 1.05rem; font-weight: 300;
+    color: var(--muted); letter-spacing: .04em;
+}
+
+/* ── Held note pills ── */
+.note-pills {
+    display: flex; gap: .5rem; flex-wrap: wrap; justify-content: center;
+    min-height: 2rem; align-items: center;
+}
+
+.pill {
+    font-family: 'Courier Prime', monospace;
+    font-size: .65rem; letter-spacing: .15em; text-transform: uppercase;
+    padding: .3rem .75rem;
+    border: 1px solid var(--border); border-radius: 2px;
+    color: var(--accent); background: transparent;
+    animation: pillIn .08s ease both;
+}
+
+@keyframes pillIn {
+    from { opacity: 0; transform: translateY(4px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+.no-notes {
+    font-family: 'Courier Prime', monospace;
+    font-size: .65rem; letter-spacing: .2em; color: var(--muted);
+}
+
+/* ── Piano ── */
+.piano {
+    position: relative;
+    display: flex; height: 160px;
+    user-select: none;
+    filter: drop-shadow(0 10px 50px rgba(0,0,0,.9));
+}
+
+.key { position: relative; cursor: default; border-radius: 0 0 4px 4px; transition: background .06s; }
+
+.key.white {
+    width: 42px; height: 160px;
+    background: var(--wkey);
+    border: 1px solid #1a1a1a; border-top: none; z-index: 1;
+}
+
+.key.black {
+    width: 27px; height: 100px;
+    background: var(--bkey);
+    border: 1px solid #111; border-top: none;
+    position: absolute; z-index: 2;
+}
+
+.key.white.active { background: var(--wactive); box-shadow: 0 0 18px rgba(200,169,110,.25); }
+.key.black.active { background: var(--bactive); box-shadow: 0 0 12px rgba(200,169,110,.2); }
+
+/* ── Status line ── */
+.status {
+    font-family: 'Courier Prime', monospace;
+    font-size: .65rem; letter-spacing: .2em; text-transform: uppercase;
+    height: 1rem; transition: opacity .3s; opacity: 0;
+}
+.status.show  { opacity: 1; }
+.status.ok    { color: var(--accent2); }
+.status.fail  { color: var(--red); }
+
+/* ── Screen flash ── */
+.flash { position: fixed; inset: 0; pointer-events: none; z-index: 1000; opacity: 0; transition: opacity .12s; }
+.flash.show { opacity: 1; }
+
+/* ── Connection dot ── */
+.conn {
+    position: fixed; bottom: 1.4rem; right: 1.6rem;
+    display: flex; align-items: center; gap: .5rem;
+    font-family: 'Courier Prime', monospace; font-size: .55rem;
+    letter-spacing: .15em; text-transform: uppercase; color: var(--muted);
+}
+.dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); transition: background .3s; }
+.dot.live { background: var(--accent2); box-shadow: 0 0 6px var(--accent2); }

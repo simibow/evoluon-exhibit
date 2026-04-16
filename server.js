@@ -1,9 +1,12 @@
 const express = require('express');
-// const fetch = require('node-fetch');
 const https = require('https');
+const http    = require('http');
+const { WebSocketServer } = require('ws');
 const path = require('path');
 
 const app = express();
+const server = http.createServer(app);
+const wss    = new WebSocketServer({ server });
 const PORT = 3000;
 
 // ================= Hue config =========================
@@ -11,28 +14,43 @@ const HUE_IP  = '192.168.188.23';
 const HUE_KEY = '4YihVuvbedas4IbQo5MIQN4z0ea8plPKLWQH35YC';
 // ======================================================
 
+// ================= Secret chord =======================
+// C minor 7 = C4, Eb4, G4, Bb4
+const SECRET_CHORD = new Set([60, 63, 67, 70]);
+
+// ================= Light RIDs =========================
+const LIGHTS = [
+  'd59e9bb8-6f91-4180-b39a-b95b307c479d',
+  '8a30632b-cfa2-4854-abd3-e8b1c0e828b3',
+  'b5aba358-68ba-4e54-a497-0620aa9bf561',
+];
+
 app.use(express.json());
 app.use(express.static(__dirname));
-const agent = new https.Agent({ rejectUnauthorized: false });
+// app.use(express.static(path.join(__dirname, 'public')));
 
-function hueRequest(method, path, body) {
+// ========== Hue helper ==========
+function hueRequest(method, resourcePath, body) {
   return new Promise((resolve, reject) => {
     const bodyStr = body ? JSON.stringify(body) : null;
     const options = {
       hostname: HUE_IP,
-      path,
+      path: resourcePath,
       method,
       rejectUnauthorized: false,
       headers: {
         'hue-application-key': HUE_KEY,
         'Content-Type': 'application/json',
-        ...(bodyStr ? { 'Content-Length': Buffer.byteLength(bodyStr) } : {})
-      }
+        ...(bodyStr ? { 'Content-Length': Buffer.byteLength(bodyStr) } : {}),
+      },
     };
     const req = https.request(options, (res) => {
       let data = '';
       res.on('data', chunk => data += chunk);
-      res.on('end', () => resolve({ status: res.statusCode, body: JSON.parse(data) }));
+      res.on('end', () => {
+        try { resolve({ status: res.statusCode, body: JSON.parse(data) }); }
+        catch { resolve({ status: res.statusCode, body: data }); }
+      });
     });
     req.on('error', reject);
     if (bodyStr) req.write(bodyStr);
@@ -40,15 +58,155 @@ function hueRequest(method, path, body) {
   });
 }
 
+function setLight(rid, payload) {
+  return hueRequest('PUT', `/clip/v2/resource/light/${rid}`, payload);
+}
+
+const delay = ms => new Promise(r => setTimeout(r, ms));
+
+// ========== Hex → CIE XY ==========
+function hexToXY(hex) {
+  hex = hex.replace('#', '');
+  let r = parseInt(hex.slice(0, 2), 16) / 255;
+  let g = parseInt(hex.slice(2, 4), 16) / 255;
+  let b = parseInt(hex.slice(4, 6), 16) / 255;
+
+  r = r > 0.04045 ? Math.pow((r + 0.055) / 1.055, 2.4) : r / 12.92;
+  g = g > 0.04045 ? Math.pow((g + 0.055) / 1.055, 2.4) : g / 12.92;
+  b = b > 0.04045 ? Math.pow((b + 0.055) / 1.055, 2.4) : b / 12.92;
+
+  const X = r * 0.664511 + g * 0.154324 + b * 0.162028;
+  const Y = r * 0.283881 + g * 0.668433 + b * 0.047685;
+  const Z = r * 0.000088 + g * 0.072310 + b * 0.986039;
+
+  const sum = X + Y + Z;
+  if (sum === 0) return { x: 0, y: 0 };
+  return { x: +(X / sum).toFixed(4), y: +(Y / sum).toFixed(4) };
+}
+
+const WARM_WHITE = { x: 0.3127, y: 0.3290 };
+
+// ========== Light sequences ==========
+async function correctSequence() {
+  const colors = [hexToXY('#ff2200'), hexToXY('#00ff44'), hexToXY('#0055ff')];
+  for (const xy of colors) {
+    for (const light of LIGHTS)
+      await setLight(light, { on: { on: true }, dimming: { brightness: 100 }, color: { xy } });
+    await delay(600);
+  }
+  for (const light of LIGHTS)
+    await setLight(light, { on: { on: true }, dimming: { brightness: 80 }, color: { xy: WARM_WHITE } });
+}
+
+async function incorrectSequence() {
+  const yellow = hexToXY('#ffcc00');
+  for (let i = 0; i < 2; i++) {
+    for (const light of LIGHTS)
+      await setLight(light, { on: { on: true }, dimming: { brightness: 25 }, color: { xy: yellow } });
+    await delay(250);
+    for (const light of LIGHTS)
+      await setLight(light, { dimming: { brightness: 4 } });
+    await delay(250);
+  }
+  for (const light of LIGHTS)
+    await setLight(light, { on: { on: true }, dimming: { brightness: 80 }, color: { xy: WARM_WHITE } });
+}
+
+// ========== Global MIDI state ==========
+const heldNotes  = new Set();  // currently physically held
+const lastChord  = new Set();  // notes pressed in this gesture
+let evaluating   = false;
+let releaseTimer = null;
+
+function broadcast(obj) {
+  const msg = JSON.stringify(obj);
+  for (const c of wss.clients)
+    if (c.readyState === 1) c.send(msg);
+}
+
+async function evaluateChord(chord) {
+  if (evaluating) return;
+  evaluating = true;
+
+  const correct =
+    chord.size === SECRET_CHORD.size &&
+    [...SECRET_CHORD].every(n => chord.has(n));
+
+  console.log('Chord:', [...chord].sort((a,b)=>a-b), '→', correct ? '✓' : '✗');
+  broadcast({ type: 'chord_result', correct, notes: [...chord] });
+
+  if (correct) {
+    await correctSequence();
+    broadcast({ type: 'redirect', url: '/story.html' });
+  } else {
+    await incorrectSequence();
+  }
+
+  evaluating = false;
+}
+
+function handleNoteOn(note, velocity) {
+  heldNotes.add(note);
+  lastChord.add(note);
+  clearTimeout(releaseTimer);
+  broadcast({ type: 'noteon', note, velocity });
+  console.log(`▶ ON  ${note}  held:[${[...heldNotes]}]`);
+}
+
+function handleNoteOff(note) {
+  heldNotes.delete(note);
+  broadcast({ type: 'noteoff', note });
+  console.log(`■ OFF ${note}  held:[${[...heldNotes]}]`);
+
+  if (heldNotes.size === 0 && lastChord.size > 0) {
+    const snapshot = new Set(lastChord);
+    // 80 ms grace period — fingers don't all lift at exactly the same tick
+    releaseTimer = setTimeout(() => {
+      if (heldNotes.size === 0) {
+        evaluateChord(snapshot);
+        lastChord.clear();
+      }
+    }, 80);
+  }
+}
+
+// ========== MIDI ==========
+try {
+  const easymidi = require('easymidi');
+  const inputs   = easymidi.getInputs();
+  console.log('MIDI inputs:', inputs);
+
+  if (inputs.length === 0) {
+    console.warn('⚠  No MIDI inputs found. Connect controller and restart.');
+  } else {
+    const input = new easymidi.Input(inputs[0]);
+    console.log(`🎹  Listening on: ${inputs[0]}`);
+
+    input.on('noteon', msg => {
+      // Some controllers send noteon vel=0 instead of noteoff
+      if (msg.velocity === 0) { handleNoteOff(msg.note); return; }
+      handleNoteOn(msg.note, msg.velocity);
+    });
+
+    input.on('noteoff', msg => handleNoteOff(msg.note));
+  }
+} catch (e) {
+  console.error('MIDI init error:', e.message);
+}
+
+// ========== WebSocket (UI sync only) ==========
+wss.on('connection', ws => {
+  ws.send(JSON.stringify({ type: 'sync', notes: [...heldNotes] }));
+});
+
+// ========== REST proxy ==========
 app.get('/api/hue', async (req, res) => {
   const { resource, rid } = req.query;
   if (!resource || !rid) return res.status(400).json({ error: 'Missing resource or rid' });
   try {
     const { status, body } = await hueRequest('GET', `/clip/v2/resource/${resource}/${rid}`);
     res.status(status).json(body);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
+  } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
 app.put('/api/hue', async (req, res) => {
@@ -57,38 +215,43 @@ app.put('/api/hue', async (req, res) => {
   try {
     const { status, body } = await hueRequest('PUT', `/clip/v2/resource/${resource}/${rid}`, req.body);
     res.status(status).json(body);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
+  } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
-app.listen(PORT, () => {
-  console.log(`\nHue Dashboard running\nOpen http://localhost:${PORT}\n`);
-});
+// app.use(express.json());
+// app.use(express.static(__dirname));
 
-// Proxy endpoint — frontend calls /api/hue?resource=motion&rid=xxxx
+// function hueRequest(method, path, body) {
+//   return new Promise((resolve, reject) => {
+//     const bodyStr = body ? JSON.stringify(body) : null;
+//     const options = {
+//       hostname: HUE_IP,
+//       path,
+//       method,
+//       rejectUnauthorized: false,
+//       headers: {
+//         'hue-application-key': HUE_KEY,
+//         'Content-Type': 'application/json',
+//         ...(bodyStr ? { 'Content-Length': Buffer.byteLength(bodyStr) } : {})
+//       }
+//     };
+//     const req = https.request(options, (res) => {
+//       let data = '';
+//       res.on('data', chunk => data += chunk);
+//       res.on('end', () => resolve({ status: res.statusCode, body: JSON.parse(data) }));
+//     });
+//     req.on('error', reject);
+//     if (bodyStr) req.write(bodyStr);
+//     req.end();
+//   });
+// }
+
 // app.get('/api/hue', async (req, res) => {
 //   const { resource, rid } = req.query;
-
-//   if (!resource || !rid) {
-//     return res.status(400).json({ error: 'Missing resource or rid' });
-//   }
-
-//   const url = `https://${HUE_IP}/clip/v2/resource/${resource}/${rid}`;
-
+//   if (!resource || !rid) return res.status(400).json({ error: 'Missing resource or rid' });
 //   try {
-//     const response = await fetch(url, {
-//       headers: { 'hue-application-key': HUE_KEY },
-//       agent,
-//     });
-
-//     if (!response.ok) {
-//       return res.status(response.status).json({ error: `Bridge returned ${response.status}` });
-//     }
-
-//     const data = await response.json();
-//     res.json(data);
-//     // console.log("Received data: ", data);
+//     const { status, body } = await hueRequest('GET', `/clip/v2/resource/${resource}/${rid}`);
+//     res.status(status).json(body);
 //   } catch (err) {
 //     res.status(500).json({ error: err.message });
 //   }
@@ -96,35 +259,18 @@ app.listen(PORT, () => {
 
 // app.put('/api/hue', async (req, res) => {
 //   const { resource, rid } = req.query;
-
-//   if (!resource || !rid) {
-//     return res.status(400).json({ error: 'Missing resource or rid' });
-//   }
-
-//   const url = `https://${HUE_IP}/clip/v2/resource/${resource}/${rid}`;
-
+//   if (!resource || !rid) return res.status(400).json({ error: 'Missing resource or rid' });
 //   try {
-//     const response = await fetch(url, {
-//       method: 'PUT',
-//       headers: {
-//         'hue-application-key': HUE_KEY,
-//         'Content-Type': 'application/json'
-//       },
-//       body: JSON.stringify(req.body),
-//       agent,
-//     });
-
-//     const data = await response.json();
-//     res.json(data);
-
+//     const { status, body } = await hueRequest('PUT', `/clip/v2/resource/${resource}/${rid}`, req.body);
+//     res.status(status).json(body);
 //   } catch (err) {
 //     res.status(500).json({ error: err.message });
 //   }
 // });
 
 // app.listen(PORT, () => {
-//   console.log('');
-//   console.log('Hue Dashboard running');
-//   console.log(`Open http://localhost:${PORT} in your browser`);
-//   console.log('');
+//   console.log(`\nHue Dashboard running\nOpen http://localhost:${PORT}\n`);
 // });
+server.listen(PORT, () => {
+  console.log(`\nHue Dashboard running\nOpen http://localhost:${PORT}\n`);
+});
