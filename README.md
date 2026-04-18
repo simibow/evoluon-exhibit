@@ -1,94 +1,279 @@
 # Evoluon exhibit
 
 
+An interactive exhibit for the Evoluon building in Eindhoven where visitors communicate with aliens through music. Play a melody to make the lights dance through the rainbow, then discover and play the secret chord to unlock a glimpse of the future.
 
-## How to run
+---
+
+## Context
+
+Humans want to communicate with the aliens that landed their ship — the Evoluon building — in the city of Eindhoven. Since human language is not understandable, music is used instead.
+
+There is a secret chord visitors must play to convey their message. If guessed correctly, the aliens show a glimpse of the future of the planet in return. Since only part of the future is foreseeable and set in stone, visitors can also project light shapes onto the future picture — representing possible futures. Will you choose a technology-heavy scenario with robots, spaceships and machinery, or a nature-focused scenario with renewable energy, rich flora and fauna?
+
+---
+
+## System Architecture
+![Architecture Diagram](assets/light-piano-sys.jpeg)
 
 ```
-npm install
+┌─────────────────────────────────────────────────────────┐
+│                     Node.js Server                      │
+│                       server.js                         │
+│                                                         │
+│  ┌──────────┐   ┌──────────────┐   ┌─────────────────┐  │
+│  │ easymidi │   │   Express    │   │  WebSocketServer│  │
+│  │  (MIDI)  │──>│  HTTP + REST │   │    (ws)         │  │
+│  └──────────┘   └──────┬───────┘   └─────────┬───────┘  │
+│                        │                     │          │
+│         ┌──────────────┘                     │          │
+│         ⌄                                    │          │
+│  ┌─────────────┐                             │          │
+│  │  Hue Bridge │<── https.request ───────────┘          │
+│  │  CLIP v2    │    (self-signed cert bypass)           │
+│  └─────────────┘                                        │
+└─────────────────────────────────────────────────────────┘
+         ^                        ^
+         │ MIDI USB               │ WebSocket 
+         │                        │
+┌────────┴───────┐      ┌─────────┴────────────┐
+│ MIDI Controller│      │   Browser (UI)       │
+│ (hardware)     │      │ index.html / piano.js│
+└────────────────┘      │ story.html / story.js│
+                        └──────────────────────┘
+```
+
+### Data flow
+
+1. **MIDI controller** sends note-on/off events to the server via `easymidi`.
+2. **Server** processes notes, determines if it is a single-note melody or a chord attempt, then:
+   - Fires HTTP requests to the **Philips Hue Bridge** (CLIP v2 API) to change light colours.
+   - Broadcasts events over **WebSocket** to all connected browsers for real-time UI sync.
+3. **Browser** receives WebSocket events and mirrors the state: keys light up, note names appear, audio plays via Web Audio API.
+4. On a correct chord, the server triggers the green light sequence, then broadcasts a `redirect` event —> the browser navigates to `story.html`.
+5. The visitor picks a future scenario and places the stencils over the projector. They can choose a color combination to match their chosen future from the options on `story.html`.
+
+---
+
+## Features
+
+### Melody mode (single notes)
+Playing one key at a time advances a 12-step rainbow palette across all three lights — cold to warm, looping:
+
+> Violet → Blue-violet → Blue → Azure → Cyan → Spring green → Green → Chartreuse → Yellow → Orange → Red → (back to Violet)
+
+### Chord mode (3 simultaneous notes)
+When two or more notes are held, the system enters chord-evaluation mode:
+- Each of the three lights maps to one note of the secret chord.
+- **Green** = that chord note is currently held; **Red** = the chord note is not a match.
+
+### Secret chord
+**C minor (C, Eb, G)** — octave-agnostic. C3, C4, and C5 all count as C. The pitch class (`note % 12`) is what matters.
+
+|  Light  | Note | Pitch class |
+|---------|------|-------------|
+| Light 1 |   C  |      0      |
+| Light 2 |   Eb |      3      |
+| Light 3 |   G  |      7      |
+
+### Correct answer
+All three lights go full green → 1.4 s hold → browser redirects to the story page.
+
+### Wrong answer
+All lights double-flicker in dimmed yellow (25% brightness), then restore to the last rainbow colour.
+
+### Story page — Future scenario selector
+Two buttons let the visitor project a colour palette onto the future picture shown on the projectors:
+
+|    Scenario   | Palette |
+|---------------|---------|
+| **Technology** — robots, machines, spaceflight | Primary red · Blue · Green |
+| **Nature** — forests, renewables, fauna | Leaf green · Golden amber · Soil brown |
+
+Clicking a button calls `POST /api/scene` and the server sets each light to its corresponding colour.
+
+---
+
+## Installation
+
+### Prerequisites
+
+| Tool | Version | Notes |
+|------|---------|-------|
+| Node.js | ≥ 18 | Ships with native `fetch` |
+| npm | ≥ 9 | |
+| MIDI controller | — | Any USB class-compliant device |
+| Philips Hue Bridge | v2 | Must be on the same LAN |
+| ALSA (Linux) | — | Required by `easymidi` on Linux. |
+
+### 1. Clone / copy the project
+
+```bash
+# Copy the project folder to your machine
+cd evoluon-exhibit
+```
+
+### 2. Install dependencies
+
+```bash
+npm install express ws easymidi
+```
+
+On Linux, `easymidi` requires ALSA development headers:
+
+```bash
+sudo apt-get install libasound2-dev   # Debian / Ubuntu
+```
+
+### 3. Configure the Hue Bridge
+
+Edit the constants at the top of `server.js`:
+
+```js
+const HUE_IP  = '192.168.x.x';          // IP address of your Hue Bridge
+const HUE_KEY = 'your-hue-api-key';     // API key (see below)
+```
+
+**Getting a Hue API key:**
+
+1. Open `http://<bridge-ip>/debug/clip.html` in a browser.
+2. Press the physical button on the bridge.
+3. POST to `/api` with body `{"devicetype":"evoluon#piano"}`.
+4. Copy the `username` from the response — that is your key.
+
+### 4. Configure light IDs
+
+Replace the three RIDs in the `LIGHTS` array with your actual light resource IDs:
+
+```js
+const LIGHTS = [
+  'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx',   // Light 1 (maps to C)
+  'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx',   // Light 2 (maps to Eb)
+  'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx',   // Light 3 (maps to G)
+];
+```
+
+To find RIDs, call the Hue CLIP v2 API:
+
+```bash
+curl -sk -H "hue-application-key: <YOUR_KEY>" \
+  https://<BRIDGE_IP>/clip/v2/resource/light | python3 -m json.tool | grep -E '"id"|"name"'
+```
+
+### 5. Connect MIDI controller
+
+Plug in your USB MIDI keyboard. The server picks the first available input automatically.
+
+To see available inputs:
+
+```js
+const easymidi = require('easymidi');
+console.log(easymidi.getInputs());
+```
+
+To use a specific controller, change line in `server.js`:
+
+```js
+const input = new easymidi.Input(inputs[0]);   // change index or use the exact name string
+```
+
+### 6. Run
+
+```bash
 node server.js
 ```
 
-## Add your files
+Open **http://localhost:3000** in a browser.
 
-- [ ] [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-- [ ] [Add files using the command line](https://docs.gitlab.com/ee/gitlab-basics/add-file.html#add-a-file-using-the-command-line) or push an existing Git repository with the following command:
+---
+
+## File Structure
 
 ```
-cd existing_repo
-git remote add origin https://git.fhict.nl/I522259/evoluon-exhibit.git
-git branch -M main
-git push -uf origin main
+hue-piano/
+├── server.js          # Main server — MIDI, Hue, WebSocket, Express
+├── package.json
+├── index.html         # Piano UI (served from root; uses WebSocket)
+├── piano.js           # Browser-side: piano display, Web Audio synth, WS client
+└── story.html         # Post-correct-chord page; scenario colour selector
+├── css/               # CSS files
+│   ├── story.css
+│   ├── style.css
+└── assets/            # Images
 ```
 
-## Integrate with your tools
+> Note: static files are served from `__dirname` (project root), not a `public/` subfolder.
 
-- [ ] [Set up project integrations](https://git.fhict.nl/I522259/evoluon-exhibit/-/settings/integrations)
+---
 
-## Collaborate with your team
+## Configuration Reference
 
-- [ ] [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-- [ ] [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-- [ ] [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-- [ ] [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-- [ ] [Set auto-merge](https://docs.gitlab.com/ee/user/project/merge_requests/merge_when_pipeline_succeeds.html)
+All tuneable values live at the top of `server.js`:
 
-## Test and Deploy
+| Constant | Default | Description |
+|----------|---------|-------------|
+| `PORT` | `3000` | HTTP/WS server port |
+| `HUE_IP` | `192.168.188.23` | Hue Bridge IP |
+| `HUE_KEY` | *(your key)* | Hue application key |
+| `SECRET_PITCH_CLASSES` | `[0, 3, 7]` | C minor — change to any 3 pitch classes |
+| `LIGHTS` | *(3 RIDs)* | One RID per light, order matches chord notes |
+| `RAINBOW_HEX` | 12-step array | Rainbow palette for melody mode |
+| Release debounce | `80 ms` | Grace period for finger lift stagger |
 
-Use the built-in continuous integration in GitLab.
+---
 
-- [ ] [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/index.html)
-- [ ] [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-- [ ] [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-- [ ] [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-- [ ] [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
+## API Reference
 
-***
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET`  | `/api/hue?resource=light&rid=<id>` | Proxy read from Hue bridge |
+| `PUT`  | `/api/hue?resource=light&rid=<id>` | Proxy write to Hue bridge |
+| `POST` | `/api/scene` | Set scenario lights |
 
-# Editing this README
+WebSocket messages (server → browser):
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+| `type` | Payload | Meaning |
+|--------|---------|---------|
+| `sync` | `{ notes }` | Current held notes on connect |
+| `noteon` | `{ note, velocity }` | MIDI key pressed |
+| `noteoff` | `{ note }` | MIDI key released |
+| `rainbow` | `{ note, colorIndex, hex }` | Single-note rainbow step |
+| `chord_result` | `{ correct, pitchClasses }` | Chord evaluated |
+| `redirect` | `{ url }` | Navigate browser to URL |
 
-## Suggestions for a good README
+---
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+## Current State
 
-## Name
-Choose a self-explaining name for your project.
+### Working
+- MIDI input via hardware controller (easymidi)
+- Single-note melody mode → 12-step rainbow across all lights
+- 3-note chord detection (octave-agnostic, pitch-class based)
+- Live red/green chord hint lights as notes are held
+- Correct chord sequence → all-green → redirect to story page
+- Incorrect chord → red lights for the wrong notes and green for the correct ones → double yellow flicker
+- WebSocket real-time sync between server and browser
+- Web Audio piano synth (layered oscillators) mirrors MIDI in browser
+- Story page with Technology / Nature scenario selector → applies colour palette to lights
+- Auto-reconnecting WebSocket client
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+### Pending / Not yet implemented
+- Story page narrative content
+- Visitor reset flow after story (currently requires browser back)
+- Multi-session support (single global MIDI state; designed for one active visitor at a time)
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+---
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+## Troubleshooting
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+**`MIDI init error: Failed to initialise RtMidi`**
+ALSA is not available or the controller is not connected. On Linux: `sudo apt-get install libasound2-dev`, then reconnect the controller and restart the server.
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+**Lights not responding**
+Verify `HUE_IP` and `HUE_KEY` are correct. The bridge must be reachable from the server machine. The server bypasses SSL certificate verification (`rejectUnauthorized: false`) for the self-signed certificate the bridge uses.
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+**Wrong light colours**
+Hue uses CIE 1931 XY colour space. The `hexToXY()` function in `server.js` handles the conversion. If a colour looks off, the bulb's gamut may clip it — this is a hardware limitation.
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
-
-## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+**Notes not registering**
+Some controllers send `noteon` with velocity 0 instead of a `noteoff` message. The server handles this case already. If notes get "stuck", check that `noteoff` events are being emitted by your controller.

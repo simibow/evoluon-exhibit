@@ -232,92 +232,8 @@ function handleNoteOff(note) {
 
       lastChord.clear();
     }, RELEASE_DELAY);
-    // const snapshot = new Set(lastChord);
-    // releaseTimer = setTimeout(() => {
-    //   if (heldNotes.size === 0) {
-    //     if (snapshot.size === 1) {
-    //       handleSingleNote([...snapshot][0]);
-    //     } else {
-    //       evaluateChord(snapshot);
-    //     }
-    //     lastChord.clear();
-    //   }
-    // }, 80);  // 80 ms grace — fingers don't lift simultaneously
   }
 }
-
-// ========== Light sequences ==========
-// async function correctSequence() {
-//   const colors = [hexToXY('#ff2200'), hexToXY('#00ff44'), hexToXY('#0055ff')];
-//   for (const xy of colors) {
-//     for (const light of LIGHTS)
-//       await setLight(light, { on: { on: true }, dimming: { brightness: 100 }, color: { xy } });
-//     await delay(600);
-//   }
-//   // for (const light of LIGHTS)
-//   //   await setLight(light, { on: { on: true }, dimming: { brightness: 80 }, color: { xy: WARM_WHITE } });
-// }
-
-// async function incorrectSequence() {
-//   const yellow = hexToXY('#ffcc00');
-//   for (let i = 0; i < 2; i++) {
-//     for (const light of LIGHTS)
-//       await setLight(light, { on: { on: true }, dimming: { brightness: 25 }, color: { xy: yellow } });
-//     await delay(250);
-//     for (const light of LIGHTS)
-//       await setLight(light, { dimming: { brightness: 4 } });
-//     await delay(250);
-//   }
-//   for (const light of LIGHTS)
-//     await setLight(light, { on: { on: true }, dimming: { brightness: 40 }, color: { xy: WARM_WHITE } });
-// }
-
-
-// async function evaluateChord(chord) {
-//   if (evaluating) return;
-//   evaluating = true;
-
-//   const correct =
-//     chord.size === SECRET_CHORD.size &&
-//     [...SECRET_CHORD].every(n => chord.has(n));
-
-//   console.log('Chord:', [...chord].sort((a,b)=>a-b), '→', correct ? '✓' : '✗');
-//   broadcast({ type: 'chord_result', correct, notes: [...chord] });
-
-//   if (correct) {
-//     await correctSequence();
-//     broadcast({ type: 'redirect', url: '/story.html' });
-//   } else {
-//     await incorrectSequence();
-//   }
-
-//   evaluating = false;
-// }
-
-// function handleNoteOn(note, velocity) {
-//   heldNotes.add(note);
-//   lastChord.add(note);
-//   clearTimeout(releaseTimer);
-//   broadcast({ type: 'noteon', note, velocity });
-//   console.log(`▶ ON  ${note}  held:[${[...heldNotes]}]`);
-// }
-
-// function handleNoteOff(note) {
-//   heldNotes.delete(note);
-//   broadcast({ type: 'noteoff', note });
-//   console.log(`■ OFF ${note}  held:[${[...heldNotes]}]`);
-
-//   if (heldNotes.size === 0 && lastChord.size > 0) {
-//     const snapshot = new Set(lastChord);
-//     // 80 ms grace period — fingers don't all lift at exactly the same tick
-//     releaseTimer = setTimeout(() => {
-//       if (heldNotes.size === 0) {
-//         evaluateChord(snapshot);
-//         lastChord.clear();
-//       }
-//     }, 80);
-//   }
-// }
 
 // ========== MIDI ==========
 try {
@@ -374,9 +290,9 @@ app.post('/api/scene', async (req, res) => {
     let colors;
 
     if (type === 'x') {
-      colors = ['#ff0000', '#00ffcc', '#6600ff']; // Story X colors
+      colors = ['#317c27', '#fadd1c', '#4e381c']; // Story X colors
     } else if (type === 'y') {
-      colors = ['#ffcc00', '#00ff00', '#ff00aa']; // Story Y colors
+      colors = ['#FF0000', '#008000', '#0000FF']; // Story Y colors
     } else {
       return res.status(400).json({ error: 'Invalid scene' });
     }
